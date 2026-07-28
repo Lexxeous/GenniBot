@@ -1,0 +1,19 @@
+# Secrets
+secrets/*
+
+# Data
+data/status_config.json
+
+# Compose / YAML
+compose.yml
+
+# macOS
+.DS_Store
+**/.DS_Store
+
+# Python Cache
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+*.pyd
