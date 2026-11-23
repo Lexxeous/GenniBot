@@ -1,0 +1,62 @@
+# Example only: replace the sample address, network and paths for your QNAP.
+services:
+  genni-bot:
+    image: "lexxeous/genni-bot:latest"
+    container_name: "genni-bot"
+    hostname: "genni-bot"
+    # mac_address: ""
+    restart: "unless-stopped"
+    environment:
+      TZ: "America/Chicago"
+      LOG_LEVEL: "INFO"
+      DISCORD_GUILD_ID: ""
+      AUTO_DELETE_CHANNEL_IDS: ""
+      AUTO_DELETE_BOT_USER_IDS: ""
+      AUTO_DELETE_IGNORE_BOTS: "true"
+      AUTO_DELETE_IGNORE_REACTIONS: "false"
+      AUTO_DELETE_DELAY_SECONDS: "300"
+      STATUS_CONFIG: "/app/data/status_config.json"
+    # Optional: uncomment this and the top-level secret definition below.
+    # secrets:
+    #   - "discord-token"
+    volumes:
+      - "/share/Container/genni-bot/data:/app/data"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:80/live', timeout=3).close()"]
+      start_period: "30s"
+      timeout: "5s"
+      interval: "60s"
+      retries: 3
+    networks:
+      qnet-static-example:
+        ipv4_address: "192.0.2.10"
+
+  # Separate Discord connection indicator, started with the bot.
+  genni-bot-discord-probe:
+    image: "curlimages/curl:8.12.1"
+    container_name: "genni-bot-discord-probe"
+    restart: "unless-stopped"
+    user: "1001:100"
+    volumes:
+      - "/share/Container/genni-bot/data/probe:/probe"
+    entrypoint:
+      - "/bin/sh"
+      - "-c"
+      - "while :; do\n  if [ -f /probe/request ]; then\n    id=$$(cat /probe/request)\n    rm -f /probe/request\n    code=$$(curl --silent --output /dev/null --max-time 3 --write-out '%{http_code}' http://192.0.2.10/discord) || true\n    printf '%s:%s\\n' \"$$id\" \"$${code:-000}\" > /probe/result.tmp\n    mv /probe/result.tmp /probe/result\n  fi\n  sleep 1\ndone\n"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "3", "http://192.0.2.10:80/discord"]
+      start_period: "60s"
+      timeout: "5s"
+      interval: "30s"
+      retries: 3
+    networks:
+      - "qnet-static-example"
+
+networks:
+  qnet-static-example:
+    external: true
+
+# Optional Discord token file (readable by UID 1001):
+# secrets:
+#   discord-token:
+#     file: "/share/Container/genni-bot/secrets/discord-token"

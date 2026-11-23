@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "settings": {
+    "server_id": "YOUR_DISCORD_SERVER_ID",
+    "announcement_channel_id": "YOUR_ANNOUNCEMENT_CHANNEL_ID",
+    "requests_channel_id": "YOUR_REQUESTS_CHANNEL_ID",
+    "testing_channel_id": "YOUR_TESTING_CHANNEL_ID",
+    "requestrr_bot_user_id": "YOUR_REQUESTRR_BOT_USER_ID",
+    "daily_update_time": "08:00",
+    "timezone": "America/Chicago",
+    "monitor_interval_seconds": 60,
+    "failures_before_down": 3,
+    "successes_before_up": 2,
+    "timeout_seconds": 5
+  },
+  "services": {
+    "plex": {
+      "display_name": "Plex",
+      "technical_name": "Plex Media Server",
+      "url": "http://PLEX_HOST:32400/identity",
+      "expected_statuses": [200],
+      "enabled": true
+    },
+    "seerr": {
+      "display_name": "Seerr",
+      "technical_name": "Seerr",
+      "url": "http://SEERR_HOST:SEERR_PORT/api/v1/status",
+      "expected_statuses": [200],
+      "enabled": true
+    },
+    "requestrr": {
+      "display_name": "Requestrr",
+      "technical_name": "Requestrr",
+      "url": "http://REQUESTRR_HOST:REQUESTRR_PORT/",
+      "expected_statuses": [200],
+      "enabled": true
+    },
+    "radarr": {
+      "display_name": "Radarr",
+      "technical_name": "Radarr",
+      "url": "http://RADARR_HOST:RADARR_PORT/ping",
+      "expected_statuses": [200],
+      "enabled": true
+    },
+    "sonarr": {
+      "display_name": "Sonarr",
+      "technical_name": "Sonarr",
+      "url": "http://SONARR_HOST:SONARR_PORT/ping",
+      "expected_statuses": [200],
+      "enabled": true
+    },
+    "animatrr": {
+      "display_name": "Animatrr",
+      "technical_name": "Anime Sonarr Instance",
+      "url": "http://ANIMATRR_HOST:ANIMATRR_PORT/ping",
+      "expected_statuses": [200],
+      "enabled": true
+    },
+    "nzbget": {
+      "display_name": "NZBGet",
+      "technical_name": "NZBGet Downloader",
+      "url": "http://NZBGET_HOST:NZBGET_PORT/",
+      "expected_statuses": [200, 401],
+      "enabled": true
+    }
+  },
+  "public_status": [
+    {
+      "name": "Plex",
+      "mode": "all",
+      "services": ["plex"]
+    },
+    {
+      "name": "Requests",
+      "mode": "all",
+      "services": ["seerr", "requestrr"]
+    },
+    {
+      "name": "Movie Processing",
+      "mode": "all",
+      "services": ["radarr"]
+    },
+    {
+      "name": "TV Processing",
+      "mode": "all",
+      "services": ["sonarr"]
+    },
+    {
+      "name": "Anime Processing",
+      "mode": "all",
+      "services": ["animatrr"]
+    },
+    {
+      "name": "Downloader",
+      "mode": "all",
+      "services": ["nzbget"]
+    }
+  ]
+}
