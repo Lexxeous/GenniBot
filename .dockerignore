@@ -8,4 +8,13 @@ __pycache__/
 .git/
 .gitignore
 secrets/
+dev-secrets/
+data/
+.env
+.env.*
+*.db
+*.db-wal
+*.db-shm
 compose.yml
+tests/
+genni-bot.yml

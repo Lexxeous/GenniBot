@@ -1,1 +1,1 @@
-mcp_tools.py
+"""Placeholder for the future mcp tools cog."""

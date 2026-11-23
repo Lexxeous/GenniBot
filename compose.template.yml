@@ -1,29 +1,41 @@
+name: "genni-bot-dev"
+
 services:
   genni-bot:
     build:
       context: "."
       dockerfile: "Dockerfile"
-    image: "lexxeous/genni-bot:latest"
-    container_name: "genni-bot"
+    image: "genni-bot:dev"
     hostname: "genni-bot"
     restart: "unless-stopped"
+    depends_on:
+      genni-bot-dev-init:
+        condition: "service_completed_successfully"
     environment:
       TZ: "America/Chicago"
       LOG_LEVEL: "INFO"
-      DISCORD_TOKEN_FILE: "/run/secrets/discord_token"
-      DISCORD_GUILD_ID: "YOUR_DISCORD_SERVER_ID" # server ID
-      AUTO_DELETE_CHANNEL_IDS: "YOUR_CHANNEL_ID_1,YOUR_CHANNEL_ID_2" # can be comma separated
-      AUTO_DELETE_BOT_USER_IDS: "YOUR_REQUESTRR_BOT_USER_ID" # RequestrrBot user ID
+      DISCORD_GUILD_ID: "" # server ID
+      AUTO_DELETE_CHANNEL_IDS: "" # can be comma separated
+      AUTO_DELETE_BOT_USER_IDS: "" # RequestrrBot user ID
       AUTO_DELETE_IGNORE_BOTS: "true"
       AUTO_DELETE_IGNORE_REACTIONS: "false"
       AUTO_DELETE_DELAY_SECONDS: "300" # seconds
       STATUS_CONFIG: "/app/data/status_config.json"
+    ports:
+      - "127.0.0.1:8080:80"
     volumes:
-      - "./data:/app/data:ro"
-    secrets:
-      - "discord_token"
+      - "dev-data:/app/data"
+      - "dev-probe:/app/data/probe"
+      # Optional: place discord-token in the local secrets directory.
+      # If absent, the token saved in dashboard settings is used instead.
+      - type: "bind"
+        source: "./secrets"
+        target: "/run/secrets"
+        read_only: true
+        bind:
+          create_host_path: true
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import os; os.kill(1, 0)\""]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:80/live', timeout=3).close()"]
       start_period: "30s"
       timeout: "5s"
       interval: "60s"
@@ -31,10 +43,43 @@ services:
     networks:
       - "genni-bot-internal"
 
-secrets:
-  discord_token:
-    file: "./secrets/discord-token"
+  # Local development only: initialize a test administrator in isolated volumes.
+  genni-bot-dev-init:
+    image: "genni-bot:dev"
+    user: "0:0"
+    restart: "no"
+    network_mode: "none"
+    volumes:
+      - "dev-data:/app/data"
+      - "dev-probe:/probe"
+    entrypoint: ["python", "-c", "import os; from pathlib import Path; os.chown('/app/data', 1001, 100); os.chown('/probe', 1001, 100); os.setgroups([]); os.setgid(100); os.setuid(1001); from store import Store; db = Store(Path('/app/data/genni-bot.db')); db.create_admin('admin', 'test') if not db.has_admin() else None; db.db.close()"]
+
+  # Optional separate Discord connection indicator; enable with the probe profile.
+  genni-bot-discord-probe:
+    image: "curlimages/curl:8.12.1"
+    restart: "unless-stopped"
+    profiles: ["probe"]
+    user: "1001:100"
+    volumes:
+      - "dev-probe:/probe"
+    entrypoint:
+      - "/bin/sh"
+      - "-c"
+      - "while :; do\n  if [ -f /probe/request ]; then\n    id=$$(cat /probe/request)\n    rm -f /probe/request\n    code=$$(curl --silent --output /dev/null --max-time 3 --write-out '%{http_code}' http://genni-bot/discord) || true\n    printf '%s:%s\\n' \"$$id\" \"$${code:-000}\" > /probe/result.tmp\n    mv /probe/result.tmp /probe/result\n  fi\n  sleep 1\ndone\n"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "3", "http://genni-bot:80/discord"]
+      start_period: "60s"
+      timeout: "5s"
+      interval: "30s"
+      retries: 3
+    networks:
+      - "genni-bot-internal"
+
 
 networks:
   genni-bot-internal:
     driver: "bridge"
+
+volumes:
+  dev-data:
+  dev-probe:

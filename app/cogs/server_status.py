@@ -7,6 +7,7 @@ import os
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import aiohttp
 import discord
@@ -17,16 +18,16 @@ from discord.ext import commands
 LOGGER = logging.getLogger("genni-bot.server-status")
 
 
-def load_config() -> dict[str, Any]:
+def load_config(raw_saved: str = "") -> dict[str, Any]:
     config_path = Path(
         os.getenv(
-            "CONFIG_FILE",
+            "STATUS_CONFIG",
             "/app/data/status_config.json",
         )
     )
 
     try:
-        raw_config = config_path.read_text(encoding="utf-8")
+        raw_config = raw_saved or config_path.read_text(encoding="utf-8")
     except OSError as exc:
         raise RuntimeError(
             f"Unable to read configuration file: {config_path}"
@@ -46,6 +47,8 @@ def load_config() -> dict[str, Any]:
 
 
 def validate_config(config: dict[str, Any]) -> None:
+    if not isinstance(config, dict):
+        raise RuntimeError("Configuration must be a JSON object")
     required_sections = {
         "settings",
         "services",
@@ -70,6 +73,9 @@ def validate_config(config: dict[str, Any]) -> None:
         raise RuntimeError("'public_status' must be a JSON array")
 
     services = config["services"]
+    timeout = config["settings"].get("timeout_seconds", 5)
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 0 < timeout <= 300:
+        raise RuntimeError("timeout_seconds must be a number between 0 and 300")
 
     for service_id, service in services.items():
         if not isinstance(service, dict):
@@ -90,10 +96,22 @@ def validate_config(config: dict[str, Any]) -> None:
                     f"{required_key!r}"
                 )
 
-        if not isinstance(service["expected_statuses"], list):
+        if any(not isinstance(service[key], str) or not service[key].strip() for key in ("display_name", "technical_name", "url")):
+            raise RuntimeError(f"Service {service_id!r} names and URL must be nonempty strings")
+        try:
+            url = urlsplit(service["url"])
+            if url.scheme not in ("http", "https") or not url.hostname or url.username is not None or url.password is not None:
+                raise ValueError
+            _ = url.port
+        except ValueError:
+            raise RuntimeError(f"Service {service_id!r} must have a valid HTTP(S) URL without credentials") from None
+        if not isinstance(service["enabled"], bool):
+            raise RuntimeError(f"Service {service_id!r} enabled must be a boolean")
+        if (not isinstance(service["expected_statuses"], list) or not service["expected_statuses"]
+                or any(isinstance(code, bool) or not isinstance(code, int) or not 100 <= code <= 599 for code in service["expected_statuses"])):
             raise RuntimeError(
                 f"Service {service_id!r} expected_statuses "
-                "must be an array"
+                "must be a nonempty array of HTTP status codes"
             )
 
     for public_group in config["public_status"]:
@@ -106,18 +124,18 @@ def validate_config(config: dict[str, Any]) -> None:
         mode = public_group.get("mode")
         service_ids = public_group.get("services")
 
-        if not name:
+        if not isinstance(name, str) or not name.strip():
             raise RuntimeError(
                 "Each public_status entry requires a name"
             )
 
-        if mode not in {"all", "any"}:
+        if mode not in ("all", "any"):
             raise RuntimeError(
                 f"Public status group {name!r} must use "
                 "'all' or 'any'"
             )
 
-        if not isinstance(service_ids, list) or not service_ids:
+        if not isinstance(service_ids, list) or not service_ids or any(not isinstance(item, str) for item in service_ids):
             raise RuntimeError(
                 f"Public status group {name!r} requires "
                 "at least one service"
@@ -140,7 +158,7 @@ def validate_config(config: dict[str, Any]) -> None:
 class ServerStatus(commands.Cog):
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
-        self.config = load_config()
+        self.config = load_config(bot.store.status_config())
         self.settings = self.config["settings"]
         self.services = self.config["services"]
         self.public_status = self.config["public_status"]

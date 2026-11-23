@@ -1,1 +1,1 @@
-docker status
+"""Reserved for a future Docker status cog."""

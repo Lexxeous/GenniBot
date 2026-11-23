@@ -1,1 +1,1 @@
-alerts.py
+"""Placeholder for the future alerts cog."""

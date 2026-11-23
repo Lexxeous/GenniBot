@@ -1,11 +1,19 @@
 # Secrets
 secrets/*
+/dev-secrets/
 
-# Data
-data/status_config.json
+# Runtime data can contain tokens, configuration, and database sidecars.
+/data/*
+!/data/status_config.template.json
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
 
 # Compose / YAML
 compose.yml
+/genni-bot.yml
 
 # macOS
 .DS_Store

@@ -37,6 +37,13 @@ def parse_id_list(value: str | None) -> set[int]:
 class AutoDelete(commands.Cog):
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
+        self.last_pass = None
+        self.next_pass = None
+        self.counts = {}
+        self.channel_names = {}
+        self.pass_error = None
+        self.pass_lock = asyncio.Lock()
+        self.pass_task = None
 
         self.channel_ids = parse_id_list(
             os.getenv("AUTO_DELETE_CHANNEL_IDS")
@@ -60,6 +67,54 @@ class AutoDelete(commands.Cog):
             raise RuntimeError(
                 "AUTO_DELETE_DELAY_SECONDS must be at least 10"
             )
+
+    async def cleanup_pass(self):
+        if not self.bot.is_ready():
+            raise RuntimeError("Discord is not connected")
+        async with self.pass_lock:
+            self.pass_error = None
+            counts = {}
+            failures = []
+            cutoff = discord.utils.utcnow() - timedelta(seconds=self.delay_seconds)
+            for channel_id in self.channel_ids:
+                try:
+                    channel = self.bot.get_channel(channel_id) or await self.bot.fetch_channel(channel_id)
+                    if not isinstance(channel, (discord.TextChannel, discord.Thread)):
+                        raise ValueError("Not a text channel or thread")
+                    count = 0
+                    async for message in channel.history(limit=None):
+                        count += 1
+                        if message.created_at <= cutoff:
+                            if message.pinned or (self.ignore_bots and message.author.bot and message.author.id not in self.bot_user_ids):
+                                continue
+                            if self.ignore_reactions and message.reactions:
+                                continue
+                            await self.wait_and_delete(message)
+                    count = 0
+                    async for _ in channel.history(limit=None):
+                        count += 1
+                    counts[str(channel_id)] = count
+                    self.channel_names[str(channel_id)] = channel.name
+                except (discord.HTTPException, ValueError) as exc:
+                    LOGGER.warning("Cleanup failed for channel %s: %s", channel_id, exc)
+                    failures.append(str(channel_id))
+            self.counts = counts
+            self.pass_error = ("Could not scan channels: " + ", ".join(failures)) if failures else None
+            self.last_pass = discord.utils.utcnow()
+
+    async def scheduled_passes(self):
+        while not self.bot.is_closed():
+            self.next_pass = discord.utils.utcnow() + timedelta(seconds=60)
+            await asyncio.sleep(60)
+            self.next_pass = None
+            try:
+                await self.cleanup_pass()
+            except Exception:
+                LOGGER.exception("Scheduled cleanup failed")
+
+    def cog_unload(self):
+        if self.pass_task:
+            self.pass_task.cancel()
 
     def should_monitor(self, channel: discord.abc.GuildChannel) -> bool:
         if not self.channel_ids:
@@ -153,6 +208,8 @@ class AutoDelete(commands.Cog):
 
     @commands.Cog.listener()
     async def on_ready(self) -> None:
+        if self.pass_task is None or self.pass_task.done():
+            self.pass_task = asyncio.create_task(self.scheduled_passes())
         if not self.channel_ids:
             LOGGER.warning(
                 "AUTO_DELETE_CHANNEL_IDS is empty; "

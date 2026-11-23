@@ -1,1 +1,1 @@
-media commands
+"""Reserved for future media commands."""
